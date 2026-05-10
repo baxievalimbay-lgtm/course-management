@@ -1,0 +1,160 @@
+// ─────────────────────────────────────────────────────────────
+// Prisma Schema — Online Course Management System
+// ─────────────────────────────────────────────────────────────
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─── Enums ────────────────────────────────────────────────────
+
+enum Role {
+  STUDENT
+  INSTRUCTOR
+  ADMIN
+}
+
+enum CourseStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum EnrollmentStatus {
+  ACTIVE
+  COMPLETED
+  DROPPED
+}
+
+enum AssignmentStatus {
+  PENDING
+  SUBMITTED
+  GRADED
+}
+
+// ─── Models ───────────────────────────────────────────────────
+
+model User {
+  id           String   @id @default(uuid())
+  email        String   @unique
+  password     String
+  firstName    String
+  lastName     String
+  role         Role     @default(STUDENT)
+  refreshToken String?
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  taughtCourses Course[]        @relation("InstructorCourses")
+  enrollments   StudentCourse[]
+  results       Result[]
+
+  @@map("users")
+}
+
+model Course {
+  id           String       @id @default(uuid())
+  title        String
+  description  String?
+  thumbnail    String?
+  price        Decimal?     @db.Decimal(10, 2)
+  status       CourseStatus @default(DRAFT)
+  instructorId String
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  instructor  User            @relation("InstructorCourses", fields: [instructorId], references: [id])
+  modules     Module[]
+  enrollments StudentCourse[]
+
+  @@map("courses")
+}
+
+model Module {
+  id          String   @id @default(uuid())
+  title       String
+  description String?
+  order       Int      @default(0)
+  courseId    String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  course  Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  lessons Lesson[]
+
+  @@map("modules")
+}
+
+model Lesson {
+  id        String   @id @default(uuid())
+  title     String
+  content   String?
+  videoUrl  String?
+  duration  Int?
+  order     Int      @default(0)
+  moduleId  String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  module      Module       @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+  assignments Assignment[]
+
+  @@map("lessons")
+}
+
+model Assignment {
+  id          String    @id @default(uuid())
+  title       String
+  description String?
+  maxScore    Int       @default(100)
+  dueDate     DateTime?
+  lessonId    String
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  lesson  Lesson   @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  results Result[]
+
+  @@map("assignments")
+}
+
+model Result {
+  id           String           @id @default(uuid())
+  score        Int?
+  feedback     String?
+  status       AssignmentStatus @default(PENDING)
+  submittedAt  DateTime?
+  gradedAt     DateTime?
+  userId       String
+  assignmentId String
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+
+  user       User       @relation(fields: [userId], references: [id])
+  assignment Assignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, assignmentId])
+  @@map("results")
+}
+
+model StudentCourse {
+  id         String           @id @default(uuid())
+  status     EnrollmentStatus @default(ACTIVE)
+  progress   Int              @default(0)
+  enrolledAt DateTime         @default(now())
+  updatedAt  DateTime         @updatedAt
+  userId     String
+  courseId   String
+
+  user   User   @relation(fields: [userId], references: [id])
+  course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, courseId])
+  @@map("student_courses")
+}
